@@ -36,7 +36,7 @@ const IRC_HOST = process.env.K7_IRC_HOST || "irc.chat.twitch.tv";
 const IRC_PORT = Number(process.env.K7_IRC_PORT) || 6697;
 const IRC_TLS = process.env.K7_IRC_TLS !== "0";
 const SCOPES = "chat:read chat:edit user:read:emotes"; // read chat; send a message only when you type one and press Send; list the emotes you can use (subscriptions etc.)
-const VERSION = "2.0.1";
+const VERSION = "2.0.2";
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 
 const HISTORY_FILE = path.join(DATA_DIR, "history.log");
@@ -79,7 +79,7 @@ let settings = defaultSettings();
 let storeFile = "";
 let daily = {};                                     // "YYYY-MM-DD" -> login -> {sessions:[{s,e,game,peak}]}
 function defaultSettings() {
-  return { openBrowser: true, sound: true, phone: false, presence: false, keepRunning: false, mentionSound: true, mentionWords: [], onboarded: false, templates: ["هلا والله 👋", "GG", "🔥🔥", "❤️"], phoneTopic: "k7-" + crypto.randomBytes(9).toString("hex") };
+  return { openBrowser: true, sound: true, phone: false, presence: false, keepRunning: false, browser: "default", mentionSound: true, mentionWords: [], onboarded: false, templates: ["هلا والله 👋", "GG", "🔥🔥", "❤️"], phoneTopic: "k7-" + crypto.randomBytes(9).toString("hex") };
 }
 function saveStore() {
   if (!storeFile) return;
@@ -231,33 +231,86 @@ async function fillMeta() {
 }
 
 // ---------- opening things in the browser ----------
-function findChrome() {
+// The user can pick which browser opens streams (settings.browser): "default" = the Windows default browser.
+const BROWSERS = {
+  chrome:  { name: "Google Chrome",  chromium: true, profile: true, rels: [["Google", "Chrome", "Application", "chrome.exe"]] },
+  edge:    { name: "Microsoft Edge", chromium: true, rels: [["Microsoft", "Edge", "Application", "msedge.exe"]] },
+  brave:   { name: "Brave",          chromium: true, rels: [["BraveSoftware", "Brave-Browser", "Application", "brave.exe"]] },
+  vivaldi: { name: "Vivaldi",        chromium: true, rels: [["Vivaldi", "Application", "vivaldi.exe"]] },
+  opera:   { name: "Opera",          chromium: true, rels: [["Programs", "Opera", "opera.exe"], ["Opera", "opera.exe"], ["Programs", "Opera GX", "opera.exe"]] },
+  firefox: { name: "Mozilla Firefox", chromium: false, rels: [["Mozilla Firefox", "firefox.exe"]] },
+};
+function findBrowser(id) {
+  const spec = BROWSERS[id];
+  if (!spec || process.platform !== "win32") return null;
   for (const base of [process.env["ProgramFiles"], process.env["ProgramFiles(x86)"], process.env["LocalAppData"]]) {
     if (!base) continue;
-    const p = path.join(base, "Google", "Chrome", "Application", "chrome.exe");
-    if (fs.existsSync(p)) return p;
+    for (const rel of spec.rels) { const p = path.join(base, ...rel); if (fs.existsSync(p)) return p; }
   }
   return null;
+}
+let browsersCache = { at: 0, list: [] };
+function installedBrowsers() {
+  if (process.env.K7_FAKE_BROWSERS) return process.env.K7_FAKE_BROWSERS.split(",").filter((id) => BROWSERS[id]).map((id) => ({ id, name: BROWSERS[id].name }));
+  if (process.platform !== "win32") return [];
+  if (Date.now() - browsersCache.at > 30000) {
+    browsersCache = { at: Date.now(), list: Object.keys(BROWSERS).filter((id) => findBrowser(id)).map((id) => ({ id, name: BROWSERS[id].name })) };
+  }
+  return browsersCache.list;
+}
+let defaultBrowserCache;
+function defaultBrowserId() {                 // which browser Windows uses for https links (null if unknown)
+  if (defaultBrowserCache !== undefined) return defaultBrowserCache;
+  defaultBrowserCache = null;
+  try {
+    const out = require("child_process").execSync('reg query "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice" /v ProgId', { encoding: "utf8", timeout: 3000, windowsHide: true });
+    const m = /ProgId\s+REG_SZ\s+(\S+)/i.exec(out);
+    const prog = m ? m[1].toLowerCase() : "";
+    if (prog.startsWith("chromehtml")) defaultBrowserCache = "chrome";
+    else if (prog.startsWith("msedge")) defaultBrowserCache = "edge";
+    else if (prog.startsWith("firefox")) defaultBrowserCache = "firefox";
+    else if (prog.startsWith("brave")) defaultBrowserCache = "brave";
+    else if (prog.startsWith("opera")) defaultBrowserCache = "opera";
+    else if (prog.startsWith("vivaldi")) defaultBrowserCache = "vivaldi";
+  } catch (e) { /* unknown */ }
+  return defaultBrowserCache;
+}
+function chosenBrowser() {                    // -> { id, path, explicit } or null (then the system default is used)
+  const sel = settings && BROWSERS[settings.browser] ? settings.browser : "default";
+  const id = sel === "default" ? defaultBrowserId() : sel;
+  const p = id && findBrowser(id);
+  return p ? { id, path: p, explicit: sel !== "default" } : null;
+}
+function browserCmd(b, url, app) {
+  const spec = BROWSERS[b.id];
+  if (!spec.chromium) return `start "" "${b.path}" -new-tab "${url}"`;
+  const prof = spec.profile ? ` --profile-directory="${CHROME_PROFILE}"` : "";
+  return app ? `start "" "${b.path}"${prof} --app=${url} --window-size=1180,860` : `start "" "${b.path}"${prof} "${url}"`;
 }
 function openDefault(url) {
   const cmd = process.platform === "win32" ? `start "" "${url}"`
             : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
   exec(cmd);
 }
-// Opens a page as a new tab in your last-used Chrome window (or the default browser).
+// Opens a page as a new tab in the browser the user chose (or the Windows default browser).
 function openInBrowser(url) {
   if (DEMO) return;
-  const chrome = process.platform === "win32" && findChrome();
-  if (chrome) exec(`start "" "${chrome}" --profile-directory="${CHROME_PROFILE}" "${url}"`);
-  else openDefault(url);
+  if (process.platform === "win32") {
+    const b = chosenBrowser();
+    if (b && b.explicit) return exec(browserCmd(b, url, false));
+  }
+  openDefault(url);
 }
 const openStream = (login) => openInBrowser("https://twitch.tv/" + login);
-// Opens the dashboard as a clean app window (no tabs or address bar).
+// Opens the dashboard as a clean app window (no tabs or address bar) when the browser supports it.
 function openDashboard() {
   const url = `http://${HOST}:${PORT}/`;
-  const chrome = process.platform === "win32" && findChrome();
-  if (chrome) exec(`start "" "${chrome}" --profile-directory="${CHROME_PROFILE}" --app=${url} --window-size=1180,860`);
-  else openDefault(url);
+  if (process.platform === "win32") {
+    let b = chosenBrowser();
+    if (!b) for (const id of ["chrome", "edge"]) { const p = findBrowser(id); if (p) { b = { id, path: p }; break; } }
+    if (b) return exec(browserCmd(b, url, true));
+  }
+  openDefault(url);
 }
 
 // ---------- phone notifications (ntfy.sh) ----------
@@ -807,6 +860,7 @@ function actSettings(body) {
   if (typeof body.sound === "boolean") settings.sound = body.sound;
   if (typeof body.phone === "boolean") settings.phone = body.phone;
   if (typeof body.keepRunning === "boolean") settings.keepRunning = body.keepRunning;
+  if (typeof body.browser === "string" && (body.browser === "default" || BROWSERS[body.browser])) settings.browser = body.browser;
   if (typeof body.mentionSound === "boolean") settings.mentionSound = body.mentionSound;
   if (typeof body.onboarded === "boolean") settings.onboarded = body.onboarded;
   if (Array.isArray(body.templates)) {
@@ -876,7 +930,7 @@ function stateJson() {
     mentions: loggedIn ? mentions.slice(-20) : [],
     summary: loggedIn ? summaryJson() : [],
     version: VERSION,
-    autostart: autostartOn(), canAutostart: !!STARTUP_VBS,
+    autostart: autostartOn(), canAutostart: !!STARTUP_VBS, browsers: installedBrowsers(),
     update: updateInfo ? { version: updateInfo.version, notes: updateInfo.notes || "" } : null,
   };
 }
