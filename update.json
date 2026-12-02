@@ -1,14 +1,14 @@
 {
-  "version": "2.0.4",
-  "notes": "2.0.4: X closes fully and the shortcut reopens it; no re-opening streams you already have open / الإغلاق الكامل وعدم إعادة فتح البثوث المفتوحة",
+  "version": "2.0.5",
+  "notes": "2.0.5: Check for updates button / زر فحص التحديثات",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "1a8be81a0adf6ed8829ae0df9bd90717a3bc65f3faa1939bb95787514c0c6f4d"
+      "sha256": "f53231c0b6a87a8d52a4894fda3d2560cc70398e28ecba7a0d9a1097790a7e94"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
-      "sha256": "612d4d2689211696b68d8202fdc1b80b74835fa3f130ba3f1dfd1a392f0005ad"
+      "sha256": "ea423d226bbec7a203b7cdab653583330f5d5888c08cd6967230a537bc25c60b"
     }
   }
 }
