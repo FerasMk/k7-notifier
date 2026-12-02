@@ -36,7 +36,7 @@ const IRC_HOST = process.env.K7_IRC_HOST || "irc.chat.twitch.tv";
 const IRC_PORT = Number(process.env.K7_IRC_PORT) || 6697;
 const IRC_TLS = process.env.K7_IRC_TLS !== "0";
 const SCOPES = "chat:read chat:edit user:read:emotes"; // read chat; send a message only when you type one and press Send; list the emotes you can use (subscriptions etc.)
-const VERSION = "2.0.3";
+const VERSION = "2.0.4";
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 
 const HISTORY_FILE = path.join(DATA_DIR, "history.log");
@@ -77,6 +77,8 @@ function loadSession() {
 let channels = [];                                   // {login, name, avatar}
 let settings = defaultSettings();
 let storeFile = "";
+// Which broadcasts we already announced / opened (login -> the stream's start time), so restarting the program does not repeat them.
+let announced = {}, opened = {};
 let daily = {};                                     // "YYYY-MM-DD" -> login -> {sessions:[{s,e,game,peak}]}
 function defaultSettings() {
   return { openBrowser: true, sound: true, phone: false, presence: false, keepRunning: false, browser: "default", mentionSound: true, mentionWords: [], onboarded: false, templates: ["هلا والله 👋", "GG", "🔥🔥", "❤️"], phoneTopic: "k7-" + crypto.randomBytes(9).toString("hex") };
@@ -84,7 +86,7 @@ function defaultSettings() {
 function saveStore() {
   if (!storeFile) return;
   fs.mkdirSync(path.dirname(storeFile), { recursive: true });
-  fs.writeFileSync(storeFile, JSON.stringify({ channels, settings, daily }, null, 2));
+  fs.writeFileSync(storeFile, JSON.stringify({ channels, settings, daily, announced, opened }, null, 2));
 }
 function parseStore(file) {
   const d = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -99,14 +101,15 @@ function parseStore(file) {
     if (o.pinned === true) ch.pinned = true;
     list.push(ch);
   }
-  return { list, saved: d.settings || {}, daily: d.daily && typeof d.daily === "object" ? d.daily : {} };
+  const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+  return { list, saved: d.settings || {}, daily: obj(d.daily), announced: obj(d.announced), opened: obj(d.opened) };
 }
 function loadStore(userId) {
   storeFile = path.join(DATA_DIR, "users", String(userId), "store.json");
-  channels = []; settings = defaultSettings(); daily = {};
+  channels = []; settings = defaultSettings(); daily = {}; announced = {}; opened = {};
   try {
-    const { list, saved, daily: dd } = parseStore(storeFile);
-    channels = list; Object.assign(settings, saved); daily = dd;
+    const { list, saved, daily: dd, announced: an, opened: op } = parseStore(storeFile);
+    channels = list; Object.assign(settings, saved); daily = dd; announced = an; opened = op;
   } catch (e) {
     // First sign-in on a machine that used the older single-user version: keep their channels.
     try {
@@ -123,7 +126,7 @@ function loadStore(userId) {
   saveStore();
 }
 function resetData() {
-  channels = []; settings = defaultSettings(); storeFile = ""; daily = {}; mentions.length = 0;
+  channels = []; settings = defaultSettings(); storeFile = ""; daily = {}; announced = {}; opened = {}; mentions.length = 0;
   live = new Map(); wasLive = new Set(); events.length = 0; nextCheckAt = 0; lastError = "";
   ircStop(); watchers.clear(); chatBuf.clear();
 }
@@ -301,6 +304,7 @@ function openInBrowser(url) {
   }
   openDefault(url);
 }
+function markOpened(login) { const s = live.get(login); if (s) { opened[login] = s.startedAt; saveStore(); } }
 const openStream = (login) => openInBrowser("https://twitch.tv/" + login);
 // Opens the dashboard as a clean app window (no tabs or address bar) when the browser supports it.
 function openDashboard() {
@@ -686,18 +690,25 @@ async function check() {
     live = next;
     lastError = "";
     trackDaily();
+    let changed = false;
     for (const [login, info] of live) {
       if (wasLive.has(login)) continue;
-      addEvent("live", login, { game: info.game });
-      log(`LIVE  ${login}  ${info.game}`);
       const ch = channels.find((c) => c.login === login) || {};
-      if (settings.sound && ch.sound !== false) process.stdout.write("\x07");
-      if (settings.openBrowser && ch.open !== false) openStream(login);
-      if (settings.phone && ch.phone !== false) {
-        sendPhone(`${ch.name || login} is live`, [info.game, info.title].filter(Boolean).join(" · "), "https://twitch.tv/" + login);
+      const fresh = announced[login] !== info.startedAt;      // false = we already announced this same broadcast before (e.g. before a restart)
+      if (fresh) {
+        addEvent("live", login, { game: info.game });
+        log(`LIVE  ${login}  ${info.game}`);
+        announced[login] = info.startedAt; changed = true;
+        if (settings.sound && ch.sound !== false) process.stdout.write("\x07");
+        if (settings.phone && ch.phone !== false) {
+          sendPhone(`${ch.name || login} is live`, [info.game, info.title].filter(Boolean).join(" · "), "https://twitch.tv/" + login);
+        }
       }
+      if (settings.openBrowser && ch.open !== false && opened[login] !== info.startedAt) { openStream(login); opened[login] = info.startedAt; changed = true; }
     }
     wasLive = new Set(live.keys());
+    for (const m of [announced, opened]) for (const l of Object.keys(m)) if (!channels.some((c) => c.login === l)) { delete m[l]; changed = true; }
+    if (changed) saveStore();
   } catch (e) {
     if (!session) return;
     if (e.message !== lastError) addEvent("error", "", { text: e.message });
@@ -994,15 +1005,57 @@ async function applyUpdate() {
 }
 if (UPDATE_URL) { setTimeout(checkUpdate, 5000).unref(); setInterval(checkUpdate, 6 * 3600 * 1000).unref(); }
 
+// ---------- launcher self-update ----------
+// The desktop shortcut starts "K7 NOTIFIER.vbs". If that launcher is older than this version, replace it (it only ever contains the text below).
+const LAUNCHER_VBS = [
+  "' K7 NOTIFIER launcher: if the program is already running it just opens the dashboard again,",
+  "' otherwise it starts the program hidden (no black window).",
+  "Set fso = CreateObject(\"Scripting.FileSystemObject\")",
+  "Set sh = CreateObject(\"WScript.Shell\")",
+  "here = fso.GetParentFolderName(WScript.ScriptFullName)",
+  "sh.CurrentDirectory = here",
+  "On Error Resume Next",
+  "Set http = CreateObject(\"WinHttp.WinHttpRequest.5.1\")",
+  "http.SetTimeouts 1000, 1000, 2000, 2000",
+  "http.Open \"POST\", \"http://127.0.0.1:7777/api/open-dashboard\", False",
+  "http.SetRequestHeader \"X-K7\", \"1\"",
+  "http.SetRequestHeader \"Content-Type\", \"application/json\"",
+  "http.Send \"{}\"",
+  "If Err.Number = 0 Then",
+  "  If http.Status = 200 Then WScript.Quit 0",
+  "End If",
+  "Err.Clear",
+  "On Error GoTo 0",
+  "nodeExe = \"node\"",
+  "If fso.FileExists(here & \"\\runtime\\node.exe\") Then",
+  "  nodeExe = \"\"\"\" & here & \"\\runtime\\node.exe\"\"\"",
+  "ElseIf fso.FileExists(\"C:\\Program Files\\nodejs\\node.exe\") Then",
+  "  nodeExe = \"\"\"C:\\Program Files\\nodejs\\node.exe\"\"\"",
+  "End If",
+  "sh.Run \"cmd /c \"\"\" & nodeExe & \" k7_notifier.js > k7.log 2>&1\"\"\", 0, False"
+].join("\r\n") + "\r\n";
+function ensureLauncher() {
+  if (process.platform !== "win32" || DEMO) return;
+  try {
+    const f = path.join(DIR, "K7 NOTIFIER.vbs");
+    if (!fs.existsSync(f)) return;
+    if (fs.readFileSync(f, "utf8") === LAUNCHER_VBS) return;
+    fs.writeFileSync(f, LAUNCHER_VBS);
+    hist("launcher updated");
+  } catch (e) { /* not important */ }
+}
+
 // ---------- lifecycle: stop when the dashboard window is closed ----------
 // Started by hand: closing the dashboard window stops the program (like closing the old black window),
 // unless "keep running" is on. Started with --background (autostart): it always keeps running.
 let lastSeen = Date.now();
+let lastOpenReq = 0;      // the launcher asked a running copy to open the dashboard again
 let liveStreams = 0;      // open dashboard windows (each keeps one connection open; it drops the moment the window closes)
 function onDashboardClosed() {
   if (BACKGROUND) return;
   setTimeout(() => {
     const keep = auth.status === "loggedIn" && settings.keepRunning;
+    if (liveStreams === 0 && Date.now() - lastOpenReq < 25000) return onDashboardClosed();   // a new window is being opened: wait for it
     if (liveStreams > 0 || Date.now() - lastSeen <= 6000) return;          // the dashboard is open again
     if (keep) { hist("dashboard closed, staying alive because \"keep running\" is on"); return; }
     log("Dashboard closed. Stopping."); hist("stopped: dashboard closed"); process.exit(0);
@@ -1050,7 +1103,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/api/live") {     // the dashboard holds this open; when it closes we know the window is gone
       res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
       res.write(":ok\n\n");
-      liveStreams++;
+      liveStreams++; lastOpenReq = 0;     // the new window arrived
       const ka = setInterval(() => { try { res.write(":\n\n"); } catch (e) {} }, 10000);
       res.on("close", () => { clearInterval(ka); liveStreams = Math.max(0, liveStreams - 1); if (!liveStreams) onDashboardClosed(); });
       return;
@@ -1068,7 +1121,7 @@ const server = http.createServer(async (req, res) => {
           return send(res, 200, { ok: true });
         case "/api/login-cancel": loginCancel(); return send(res, 200, { ok: true });
         case "/api/logout": await logout(); return send(res, 200, { ok: true });
-        case "/api/open-dashboard": openDashboard(); return send(res, 200, { ok: true });
+        case "/api/open-dashboard": lastOpenReq = lastSeen = Date.now(); openDashboard(); return send(res, 200, { ok: true });
         case "/api/closed": onDashboardClosed(); return send(res, 200, { ok: true });
         case "/api/restart": send(res, 200, { ok: true }); return restartSelf();
         case "/api/quit": send(res, 200, { ok: true }); log("Closing."); return setTimeout(() => process.exit(0), 200);
@@ -1084,8 +1137,8 @@ const server = http.createServer(async (req, res) => {
         case "/api/remove": return send(res, 200, { ok: actRemove(body.login) });
         case "/api/settings": actSettings(body); return send(res, 200, settings);
         case "/api/open":
-          if (body.login === "all") for (const l of live.keys()) openStream(l);
-          else for (const l of extractNames(body.login)) openStream(l);
+          if (body.login === "all") for (const l of live.keys()) { openStream(l); markOpened(l); }
+          else for (const l of extractNames(body.login)) { openStream(l); markOpened(l); }
           return send(res, 200, { ok: true });
         case "/api/channel": return send(res, 200, actChannel(body));
         case "/api/autostart": return send(res, 200, setAutostart(!!body.enabled));
@@ -1123,6 +1176,7 @@ server.on("listening", () => {
   console.log("");
   if (OPEN_DASHBOARD && !DEMO && !BACKGROUND && !RESTARTED) openDashboard();
   startTray();
+  ensureLauncher();
   boot().catch((e) => log("! " + e.message));
 });
 listen();
