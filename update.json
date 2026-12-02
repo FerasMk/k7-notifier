@@ -1,10 +1,10 @@
 {
-  "version": "2.0.3",
-  "notes": "2.0.3: more reliable updates / تحديثات أكثر ثباتًا",
+  "version": "2.0.4",
+  "notes": "2.0.4: X closes fully and the shortcut reopens it; no re-opening streams you already have open / الإغلاق الكامل وعدم إعادة فتح البثوث المفتوحة",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "9e676572ef18497047e4c56a992e62f24eff6575ba97fa1b65f33b59e32ab899"
+      "sha256": "1a8be81a0adf6ed8829ae0df9bd90717a3bc65f3faa1939bb95787514c0c6f4d"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
