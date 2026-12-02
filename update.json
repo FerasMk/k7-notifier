@@ -1,10 +1,10 @@
 {
-  "version": "2.0.5",
-  "notes": "2.0.5: Check for updates button / زر فحص التحديثات",
+  "version": "2.0.6",
+  "notes": "2.0.6: open live streams on every start / فتح البثوث المباشرة عند كل تشغيل",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "f53231c0b6a87a8d52a4894fda3d2560cc70398e28ecba7a0d9a1097790a7e94"
+      "sha256": "1b1bcbae77a20eecddaae0a8aba10fafef6622b6a9c8363f5454f784409eafd4"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
