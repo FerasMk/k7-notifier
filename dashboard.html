@@ -259,6 +259,7 @@ body.has-dock{padding-bottom:calc(46vh + 30px)}
       <button class="switch" id="swSound" data-set="sound"><span data-i18n="sound">صوت</span><i class="track"></i></button>
       <button class="switch" id="swKeep" data-set="keepRunning" data-i18n-title="keepTip"><span data-i18n="keep">يستمر بعد الإغلاق</span><i class="track"></i></button>
       <button class="ghost" id="btnCheck" data-i18n="checkNow">↻ فحص الآن</button>
+      <button class="ghost" id="btnCheckUpd" data-i18n="checkUpd">فحص التحديثات</button>
       <button class="ghost" id="btnRestart" data-i18n="restart">إعادة تشغيل</button>
       <button class="ghost" id="btnQuit" data-i18n="quit">إيقاف</button>
     </div>
@@ -350,7 +351,7 @@ const T = {
 ar: {
   browserDefault:"متصفح النظام الافتراضي", browserTip:"المتصفح اللي تنفتح فيه البثوث",
   brandSub:"تنبيهات البث المباشر في تويتش", logout:"تسجيل الخروج", connecting:"جاري الاتصال…", openAuto:"فتح تلقائي", sound:"صوت",
-  keep:"يكمّل بعد إغلاق النافذة", keepTip:"لو مفعّل: ضغط X ما يوقف البرنامج، يظل شغال في الخلفية (توقفه من أيقونة الشريط أو زر إيقاف). لو مطفي: ضغط X يوقفه كلياً.", checkNow:"↻ فحص الآن", restart:"إعادة تشغيل", quit:"إيقاف",
+  keep:"يكمّل بعد إغلاق النافذة", keepTip:"لو مفعّل: ضغط X ما يوقف البرنامج، يظل شغال في الخلفية (توقفه من أيقونة الشريط أو زر إيقاف). لو مطفي: ضغط X يوقفه كلياً.", checkNow:"↻ فحص الآن", checkUpd:"فحص التحديثات", updChecking:"جاري فحص التحديثات…", updLatest:(v)=>`أنت على آخر نسخة (${v})`, updFailed:"ما قدرت أفحص التحديثات، تأكد من الإنترنت وجرّب بعد شوي", restart:"إعادة تشغيل", quit:"إيقاف",
   statLive:"مباشر الآن", statTotal:"قنوات تراقبها", statViewers:"مجموع المشاهدين",
   addPh:"أضف قناة: اسم القناة أو رابط تويتش (تقدر تلصق أكثر من قناة)", add:"إضافة",
   secLive:"مباشر الآن", openAll:"فتح الكل", secOff:"غير متصل",
@@ -409,7 +410,7 @@ ar: {
 en: {
   browserDefault:"System default browser", browserTip:"Browser used to open streams",
   brandSub:"Twitch live-stream alerts", logout:"Sign out", connecting:"Connecting…", openAuto:"Auto-open", sound:"Sound",
-  keep:"Keep running after closing the window", keepTip:"If on: closing the window (X) does not stop the program, it keeps running in the background (stop it from the tray icon or the Stop button). If off: closing the window stops it completely.", checkNow:"↻ Check now", restart:"Restart", quit:"Stop",
+  keep:"Keep running after closing the window", keepTip:"If on: closing the window (X) does not stop the program, it keeps running in the background (stop it from the tray icon or the Stop button). If off: closing the window stops it completely.", checkNow:"↻ Check now", checkUpd:"Check for updates", updChecking:"Checking for updates…", updLatest:(v)=>`You are on the latest version (${v})`, updFailed:"Could not check for updates, check your internet and try again", restart:"Restart", quit:"Stop",
   statLive:"Live now", statTotal:"Channels watched", statViewers:"Total viewers",
   addPh:"Add a channel: name or Twitch link (you can paste several)", add:"Add",
   secLive:"Live now", openAll:"Open all", secOff:"Offline",
@@ -1052,6 +1053,15 @@ $("#btnUpdate").addEventListener("click", async () => {
 });
 $("#btnOpenAll").addEventListener("click", async () => { await call("open", { login: "all" }); toast(t("tOpenAll"), "ok"); });
 $("#btnCheck").addEventListener("click", async () => { await call("check", {}); toast(t("tChecking")); setTimeout(poll, 1500); });
+$("#btnCheckUpd").addEventListener("click", async () => {
+  toast(t("updChecking"));
+  try {
+    const r = await call("check-update", {});
+    if (!r.ok) return toast(t("updFailed"), "bad");
+    if (r.update) toast(t("updAvail", r.update.version), "ok"); else toast(t("updLatest", r.version), "ok");
+    poll();
+  } catch (e) { toast(t("updFailed"), "bad"); }
+});
 $("#btnRestart").addEventListener("click", async () => {
   try { await call("restart", {}); } catch (e) {}
   toast(t("tRestarting"));
