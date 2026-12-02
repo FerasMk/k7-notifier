@@ -36,7 +36,7 @@ const IRC_HOST = process.env.K7_IRC_HOST || "irc.chat.twitch.tv";
 const IRC_PORT = Number(process.env.K7_IRC_PORT) || 6697;
 const IRC_TLS = process.env.K7_IRC_TLS !== "0";
 const SCOPES = "chat:read chat:edit user:read:emotes"; // read chat; send a message only when you type one and press Send; list the emotes you can use (subscriptions etc.)
-const VERSION = "2.0.2";
+const VERSION = "2.0.3";
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 
 const HISTORY_FILE = path.join(DATA_DIR, "history.log");
@@ -950,10 +950,11 @@ async function fetchLimited(url, maxBytes) {
   if (buf.length > maxBytes) throw new Error("file too large");
   return buf;
 }
+const bust = (url, tag) => url + (url.includes("?") ? "&" : "?") + "k7=" + tag;   // GitHub caches raw files for a few minutes; a new query string skips that cache
 async function checkUpdate() {
   if (!UPDATE_URL || DEMO) return;
   try {
-    const m = JSON.parse((await fetchLimited(UPDATE_URL, 100000)).toString("utf8"));
+    const m = JSON.parse((await fetchLimited(bust(UPDATE_URL, Date.now()), 100000)).toString("utf8"));
     updateInfo = m && /^\d+\.\d+\.\d+$/.test(String(m.version)) && newer(m.version, VERSION) ? { ...m, _url: UPDATE_URL } : null;
     if (updateInfo) hist("update available: " + updateInfo.version);
   } catch (e) { hist("update check failed: " + e.message); }
@@ -961,10 +962,12 @@ async function checkUpdate() {
 async function applyUpdate() {
   if (!updateInfo) return { ok: false, error: "no_update" };
   try {
+    await checkUpdate();                           // re-read update.json first: it may have changed since it was fetched (e.g. two versions published in a row)
+    if (!updateInfo) return { ok: false, error: "no_update" };
     const files = [];
     for (const [name, f] of Object.entries(updateInfo.files || {})) {
       if (!UPDATE_FILES.has(name)) continue;
-      const buf = await fetchLimited(String(f.url), 2000000);
+      const buf = await fetchLimited(bust(String(f.url), String(f.sha256 || "").slice(0, 12)), 2000000);
       const sum = crypto.createHash("sha256").update(buf).digest("hex");
       if (sum !== String(f.sha256 || "").toLowerCase()) throw new Error("checksum mismatch for " + name);
       files.push({ name, buf });
