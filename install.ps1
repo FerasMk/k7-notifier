@@ -1,8 +1,30 @@
 ﻿# K7 NOTIFIER installer (per-user, no admin needed).
+param([switch]$Quiet)   # -Quiet: no console window; progress and result are shown in small message boxes
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $ar = (Get-UICulture).Name -like "ar*"
 function T($a, $e) { if ($ar) { $a } else { $e } }
+$script:form = $null
+function Show-Box($text, $icon) {
+  Add-Type -AssemblyName System.Windows.Forms
+  $opt = if ($ar) { [System.Windows.Forms.MessageBoxOptions]::RtlReading -bor [System.Windows.Forms.MessageBoxOptions]::RightAlign } else { [System.Windows.Forms.MessageBoxOptions]0 }
+  [void][System.Windows.Forms.MessageBox]::Show($text, "K7 NOTIFIER", [System.Windows.Forms.MessageBoxButtons]::OK, $icon, [System.Windows.Forms.MessageBoxDefaultButton]::Button1, $opt)
+}
+function Close-Progress { if ($script:form) { try { $script:form.Close(); $script:form.Dispose() } catch {}; $script:form = $null } }
+if ($Quiet) {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $f = New-Object System.Windows.Forms.Form
+    $f.Text = "K7 NOTIFIER"; $f.Width = 380; $f.Height = 120; $f.StartPosition = "CenterScreen"; $f.TopMost = $true
+    $f.FormBorderStyle = "FixedDialog"; $f.MaximizeBox = $false; $f.MinimizeBox = $false; $f.ControlBox = $false
+    if ($ar) { $f.RightToLeft = "Yes"; $f.RightToLeftLayout = $true }
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = (T "جاري تثبيت K7 NOTIFIER… قد يستغرق دقيقة، لا تغلق." "Installing K7 NOTIFIER… this can take a minute, please wait.")
+    $l.Dock = "Fill"; $l.TextAlign = "MiddleCenter"
+    $f.Controls.Add($l); $f.Show(); [System.Windows.Forms.Application]::DoEvents()
+    $script:form = $f
+  } catch {}
+}
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dest = Join-Path $env:LOCALAPPDATA "Programs\K7 NOTIFIER"
 $NODE_VERSION = "v22.16.0"
@@ -89,12 +111,14 @@ try {
 
   Write-Host ""
   Write-Host (T "تم التثبيت. جاري تشغيل البرنامج…" "Installed. Starting the program…")
+  if ($Quiet) { Close-Progress; Show-Box (T "تم تثبيت K7 NOTIFIER بنجاح. بيفتح البرنامج الحين، وتلقى الاختصار على سطح المكتب." "K7 NOTIFIER was installed. It will open now, and you will find a shortcut on your desktop.") ([System.Windows.Forms.MessageBoxIcon]::Information) }
   Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$dest\K7 NOTIFIER.vbs`"" -WorkingDirectory $dest
   Start-Sleep -Seconds 2
 }
 catch {
   Write-Host ""
   Write-Host ((T "فشل التثبيت: " "Install failed: ") + $_.Exception.Message) -ForegroundColor Red
-  Read-Host (T "اضغط Enter للإغلاق" "Press Enter to close")
+  if ($Quiet) { Close-Progress; Show-Box ((T "فشل التثبيت: " "Install failed: ") + $_.Exception.Message) ([System.Windows.Forms.MessageBoxIcon]::Error) }
+  else { Read-Host (T "اضغط Enter للإغلاق" "Press Enter to close") }
   exit 1
 }
