@@ -13,6 +13,12 @@ Write-Host ("  " + (T "جاري التثبيت…" "Installing…"))
 Write-Host ""
 
 try {
+  # 0) enough free space?
+  try {
+    $drv = New-Object System.IO.DriveInfo ((Get-Item $env:LOCALAPPDATA).PSDrive.Name)
+    if ($drv.AvailableFreeSpace -lt 200MB) { throw (T "المساحة الفاضية على القرص أقل من ٢٠٠ ميجا. فرّغ مساحة وجرّب مرة ثانية." "Less than 200 MB free on the disk. Free some space and try again.") }
+  } catch [System.Management.Automation.RuntimeException] { throw } catch {}
+
   # 1) stop a running copy (politely)
   try { Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:7777/api/quit" -Headers @{ "X-K7" = "1" } -ContentType "application/json" -Body "{}" -TimeoutSec 3 | Out-Null; Start-Sleep -Seconds 2 } catch {}
 
@@ -45,9 +51,15 @@ try {
     $want = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($zipName) } | Select-Object -First 1).Trim().Split(" ")[0]
     $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
     if (-not $want -or $want.ToLower() -ne $got) { throw (T "فشل التحقق من ملف Node.js" "Node.js download failed its checksum") }
-    Expand-Archive -Force -Path $zip -DestinationPath $tmp
+    # extract only node.exe (Expand-Archive can fail or get blocked by antivirus on the many other files in the zip)
     New-Item -ItemType Directory -Force -Path (Join-Path $dest "runtime") | Out-Null
-    Copy-Item -Force (Join-Path $tmp "node-$NODE_VERSION-win-x64\node.exe") (Join-Path $dest "runtime\node.exe")
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $za = [System.IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+      $entry = $za.Entries | Where-Object { $_.FullName -match '^[^/]+/node\.exe$' } | Select-Object -First 1
+      if (-not $entry) { throw (T "ما لقى node.exe داخل الملف" "node.exe was not found in the download") }
+      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $dest "runtime\node.exe"), $true)
+    } finally { $za.Dispose() }
     Remove-Item -Recurse -Force $tmp
   }
 
