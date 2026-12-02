@@ -1,14 +1,14 @@
 {
-  "version": "2.0.1",
-  "notes": "2.0.1: app icon in the taskbar / أيقونة البرنامج في شريط المهام",
+  "version": "2.0.2",
+  "notes": "2.0.2: choose which browser opens streams / اختيار المتصفح اللي تنفتح فيه البثوث",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "757ec9d31c8ade63b93562be769fffdff1f6e22953e0bff5ff279c7c2ca26f50"
+      "sha256": "744492b47e9fc6d62ea1316aed3c3ef842ba8cfb062e8ebcf70a1355865c32e8"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
-      "sha256": "3d154c1ae9895ba94ae17d8ebca34fd8a0c8e1b620cdc86b124da74cdb442351"
+      "sha256": "612d4d2689211696b68d8202fdc1b80b74835fa3f130ba3f1dfd1a392f0005ad"
     }
   }
 }
