@@ -24,6 +24,7 @@ $font = New-Object System.Drawing.Font("Segoe UI", 12, [System.Drawing.FontStyle
 $g.DrawString("K7", $font, [System.Drawing.Brushes]::White, 4, 8)
 $g.Dispose()
 $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+try { $icoFile = Join-Path $PSScriptRoot "k7.ico"; if (Test-Path $icoFile) { $icon = New-Object System.Drawing.Icon($icoFile, 32, 32) } } catch {}
 
 function Call-K7($path) {
   try { Invoke-RestMethod -Method Post -Uri "$base$path" -Headers @{ "X-K7" = "1" } -ContentType "application/json" -Body "{}" -TimeoutSec 5 | Out-Null } catch {}
