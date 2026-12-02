@@ -1,10 +1,10 @@
 {
-  "version": "2.1.0",
-  "notes": "2.1.0: new menu, saved chat history, close stream after N minutes, reply alerts / قائمة جديدة، حفظ الشات، قفل البث بعد مدة، تنبيه الردود",
+  "version": "2.1.1",
+  "notes": "2.1.1: timed streams open as tabs / فتح البثوث المؤقتة كتبويبات",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "6c3cb0c44c42d27ab147238fc16a16e7c97b59b777244b619d967e021de55bdf"
+      "sha256": "b572f26ca7dc773360f99babbf80c512a1a8d6cd62253554fab091a57785be12"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
