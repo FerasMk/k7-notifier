@@ -1,14 +1,14 @@
 {
-  "version": "2.0.0",
-  "notes": "",
+  "version": "2.0.1",
+  "notes": "2.0.1: app icon in the taskbar / أيقونة البرنامج في شريط المهام",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "dc966b22ce2bdeb5e44c8de457763dbd6adddaa51d304393599ba5b5171e1f5b"
+      "sha256": "757ec9d31c8ade63b93562be769fffdff1f6e22953e0bff5ff279c7c2ca26f50"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
-      "sha256": "f04bf7a75c65dbb98d10795261d786a0cdac2a79f453258d4e6917a9eb73410d"
+      "sha256": "3d154c1ae9895ba94ae17d8ebca34fd8a0c8e1b620cdc86b124da74cdb442351"
     }
   }
 }
