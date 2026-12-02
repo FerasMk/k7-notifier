@@ -1,4 +1,7 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+if exist "%~dp0install_quiet.vbs" (
+  start "" wscript.exe "%~dp0install_quiet.vbs"
+) else (
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+)
