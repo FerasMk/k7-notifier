@@ -45,6 +45,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;fl
 .switch.on .track::after{inset-inline-start:17px}
 .ghost{background:transparent;border:1px solid var(--line);border-radius:10px;padding:7px 12px;color:var(--muted);font-size:13px}
 .ghost:hover{color:var(--text);border-color:#444455}
+select.ghost{max-width:170px;cursor:pointer;background:var(--panel)}
+select.ghost option{color:#111;background:#fff}
 
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
@@ -252,6 +254,7 @@ body.has-dock{padding-bottom:calc(46vh + 30px)}
       <div class="pill" id="status"><span class="dot" id="dot"></span><span id="statusText"></span></div>
       <button class="iconbtn" id="btnLang"></button>
       <button class="iconbtn" id="btnTheme"></button>
+      <select class="ghost" id="selBrowser" data-i18n-title="browserTip" style="display:none"></select>
       <button class="switch" id="swOpen" data-set="openBrowser"><span data-i18n="openAuto">فتح تلقائي</span><i class="track"></i></button>
       <button class="switch" id="swSound" data-set="sound"><span data-i18n="sound">صوت</span><i class="track"></i></button>
       <button class="switch" id="swKeep" data-set="keepRunning" data-i18n-title="keepTip"><span data-i18n="keep">يستمر بعد الإغلاق</span><i class="track"></i></button>
@@ -345,6 +348,7 @@ body.has-dock{padding-bottom:calc(46vh + 30px)}
 <script>
 const T = {
 ar: {
+  browserDefault:"متصفح النظام الافتراضي", browserTip:"المتصفح اللي تنفتح فيه البثوث",
   brandSub:"تنبيهات البث المباشر في تويتش", logout:"تسجيل الخروج", connecting:"جاري الاتصال…", openAuto:"فتح تلقائي", sound:"صوت",
   keep:"يكمّل بعد إغلاق النافذة", keepTip:"لو مفعّل: ضغط X ما يوقف البرنامج، يظل شغال في الخلفية (توقفه من أيقونة الشريط أو زر إيقاف). لو مطفي: ضغط X يوقفه كلياً.", checkNow:"↻ فحص الآن", restart:"إعادة تشغيل", quit:"إيقاف",
   statLive:"مباشر الآن", statTotal:"قنوات تراقبها", statViewers:"مجموع المشاهدين",
@@ -403,6 +407,7 @@ ar: {
   "err.empty":"الرسالة فاضية.", "err.update_failed":"فشل التحديث", "err.no_update":"ما فيه تحديث.",
 },
 en: {
+  browserDefault:"System default browser", browserTip:"Browser used to open streams",
   brandSub:"Twitch live-stream alerts", logout:"Sign out", connecting:"Connecting…", openAuto:"Auto-open", sound:"Sound",
   keep:"Keep running after closing the window", keepTip:"If on: closing the window (X) does not stop the program, it keeps running in the background (stop it from the tray icon or the Stop button). If off: closing the window stops it completely.", checkNow:"↻ Check now", restart:"Restart", quit:"Stop",
   statLive:"Live now", statTotal:"Channels watched", statViewers:"Total viewers",
@@ -658,6 +663,14 @@ function render() {
   $("#liveGrid").innerHTML = lives.length ? lives.map(liveCard).join("") : `<div class="empty" style="grid-column:1/-1">${t("emptyLive")}</div>`;
   $("#offGrid").innerHTML = offs.length ? offs.map(offCard).join("")
     : `<div class="empty" style="grid-column:1/-1">${cs.length ? t("allLive") : t("noChannels")}</div>`;
+  const selB = $("#selBrowser");
+  const bOpts = [["default", t("browserDefault")], ...(state.browsers || []).map((b) => [b.id, b.name])];
+  const bKey = JSON.stringify([bOpts, state.settings.browser || "default"]);
+  if (selB.dataset.k !== bKey) {
+    selB.innerHTML = bOpts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join("");
+    selB.value = state.settings.browser || "default"; selB.dataset.k = bKey;
+  }
+  selB.style.display = (state.browsers || []).length ? "" : "none";
   for (const [id, k] of [["#swOpen", "openBrowser"], ["#swSound", "sound"], ["#swPhone", "phone"], ["#swKeep", "keepRunning"], ["#swPresence", "presence"], ["#swMention", "mentionSound"]])
     $(id).classList.toggle("on", !!state.settings[k]);
   const ps = { connecting: t("pConnecting"), on: t("pOn"), "needs-login": t("pNeedsLogin"), "auth-failed": t("pFailed") };
@@ -704,7 +717,7 @@ async function poll() {
     if (loggedIn && !firstLoad && state.settings.sound && [...liveNow].some((l) => !prevLive.has(l) && (state.channels.find((c) => c.login === l) || {}).sound !== false)) beep();
     if (loggedIn) handleMentions();
     prevLive = liveNow; firstLoad = false;
-    const s = JSON.stringify([state.auth, state.channels, state.settings, state.events, state.lastError, state.presence, state.mentions, state.summary, state.update, state.autostart, lang, theme]);
+    const s = JSON.stringify([state.auth, state.channels, state.settings, state.events, state.lastError, state.presence, state.mentions, state.summary, state.update, state.autostart, state.browsers, lang, theme]);
     if (s !== sig && !dragLogin) {
       sig = s;
       $("#mainView").classList.toggle("hidden", !loggedIn);
@@ -935,6 +948,10 @@ function switchTheme() {
 }
 $("#btnLang").addEventListener("click", switchLang);
 $("#btnTheme").addEventListener("click", switchTheme);
+
+document.addEventListener("change", async (e) => {
+  if (e.target && e.target.id === "selBrowser") { await call("settings", { browser: e.target.value }); poll(); }
+});
 
 document.addEventListener("click", async (e) => {
   if (!e.target.closest(".picker") && !e.target.closest('[data-act="picker"]')) document.querySelectorAll(".picker").forEach((p) => p.remove());
