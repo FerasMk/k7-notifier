@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "notes": "",
+  "files": {
+    "k7_notifier.js": {
+      "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
+      "sha256": "dc966b22ce2bdeb5e44c8de457763dbd6adddaa51d304393599ba5b5171e1f5b"
+    },
+    "dashboard.html": {
+      "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
+      "sha256": "f04bf7a75c65dbb98d10795261d786a0cdac2a79f453258d4e6917a9eb73410d"
+    }
+  }
+}
