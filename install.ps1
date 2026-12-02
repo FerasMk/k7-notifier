@@ -13,6 +13,11 @@ Write-Host ("  " + (T "جاري التثبيت…" "Installing…"))
 Write-Host ""
 
 try {
+  # 0) enough free space?
+  $free = $null
+  try { $free = (New-Object System.IO.DriveInfo ((Get-Item $env:LOCALAPPDATA).PSDrive.Name)).AvailableFreeSpace } catch {}
+  if ($null -ne $free -and $free -lt 200MB) { throw (T "المساحة الفاضية على القرص أقل من ٢٠٠ ميجا. فرّغ مساحة وجرّب مرة ثانية." "Less than 200 MB free on the disk. Free some space and try again.") }
+
   # 1) stop a running copy (politely)
   try { Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:7777/api/quit" -Headers @{ "X-K7" = "1" } -ContentType "application/json" -Body "{}" -TimeoutSec 3 | Out-Null; Start-Sleep -Seconds 2 } catch {}
 
@@ -21,7 +26,7 @@ try {
   $map = @{
     "k7_notifier.js" = "k7_notifier.js"; "dashboard.html" = "dashboard.html"; "k7_tray.ps1" = "k7_tray.ps1";
     "launch.vbs" = "K7 NOTIFIER.vbs"; "k7_background.vbs" = "k7_background.vbs"; "stop_k7.bat" = "stop_k7.bat";
-    "PRIVACY.txt" = "PRIVACY.txt"; "uninstall.ps1" = "uninstall.ps1"; "make_update_manifest.js" = "make_update_manifest.js"
+    "PRIVACY.txt" = "PRIVACY.txt"; "k7.ico" = "k7.ico"; "uninstall.ps1" = "uninstall.ps1"; "make_update_manifest.js" = "make_update_manifest.js"
   }
   foreach ($k in $map.Keys) { if (Test-Path (Join-Path $src $k)) { Copy-Item -Force (Join-Path $src $k) (Join-Path $dest $map[$k]) } }
   if (-not (Test-Path (Join-Path $dest "config.json"))) { Copy-Item (Join-Path $src "config.json") (Join-Path $dest "config.json") }
@@ -45,9 +50,15 @@ try {
     $want = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($zipName) } | Select-Object -First 1).Trim().Split(" ")[0]
     $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
     if (-not $want -or $want.ToLower() -ne $got) { throw (T "فشل التحقق من ملف Node.js" "Node.js download failed its checksum") }
-    Expand-Archive -Force -Path $zip -DestinationPath $tmp
+    # extract only node.exe (Expand-Archive can fail or get blocked by antivirus on the many other files in the zip)
     New-Item -ItemType Directory -Force -Path (Join-Path $dest "runtime") | Out-Null
-    Copy-Item -Force (Join-Path $tmp "node-$NODE_VERSION-win-x64\node.exe") (Join-Path $dest "runtime\node.exe")
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $za = [System.IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+      $entry = $za.Entries | Where-Object { $_.FullName -match '^[^/]+/node\.exe$' } | Select-Object -First 1
+      if (-not $entry) { throw (T "ما لقى node.exe داخل الملف" "node.exe was not found in the download") }
+      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $dest "runtime\node.exe"), $true)
+    } finally { $za.Dispose() }
     Remove-Item -Recurse -Force $tmp
   }
 
@@ -59,7 +70,7 @@ try {
     $s.Arguments = "`"$dest\K7 NOTIFIER.vbs`""
     $s.WorkingDirectory = $dest
     $s.Description = "K7 NOTIFIER"
-    $s.IconLocation = "$env:WINDIR\System32\shell32.dll,13"
+    if (Test-Path "$dest\k7.ico") { $s.IconLocation = "$dest\k7.ico,0" } else { $s.IconLocation = "$env:WINDIR\System32\shell32.dll,13" }
     $s.Save()
   }
 
@@ -71,6 +82,7 @@ try {
   Set-ItemProperty $key DisplayName "K7 NOTIFIER"
   Set-ItemProperty $key DisplayVersion $ver
   Set-ItemProperty $key InstallLocation $dest
+  if (Test-Path "$dest\k7.ico") { Set-ItemProperty $key DisplayIcon "$dest\k7.ico" }
   Set-ItemProperty $key UninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dest\uninstall.ps1`""
   Set-ItemProperty $key NoModify 1 -Type DWord
   Set-ItemProperty $key NoRepair 1 -Type DWord
