@@ -1,0 +1,88 @@
+﻿# K7 NOTIFIER installer (per-user, no admin needed).
+$ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$ar = (Get-UICulture).Name -like "ar*"
+function T($a, $e) { if ($ar) { $a } else { $e } }
+$src = Split-Path -Parent $MyInvocation.MyCommand.Path
+$dest = Join-Path $env:LOCALAPPDATA "Programs\K7 NOTIFIER"
+$NODE_VERSION = "v22.16.0"
+
+Write-Host ""
+Write-Host "  K7 NOTIFIER"
+Write-Host ("  " + (T "جاري التثبيت…" "Installing…"))
+Write-Host ""
+
+try {
+  # 1) stop a running copy (politely)
+  try { Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:7777/api/quit" -Headers @{ "X-K7" = "1" } -ContentType "application/json" -Body "{}" -TimeoutSec 3 | Out-Null; Start-Sleep -Seconds 2 } catch {}
+
+  # 2) copy files (your data folder and config are never overwritten)
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $map = @{
+    "k7_notifier.js" = "k7_notifier.js"; "dashboard.html" = "dashboard.html"; "k7_tray.ps1" = "k7_tray.ps1";
+    "launch.vbs" = "K7 NOTIFIER.vbs"; "k7_background.vbs" = "k7_background.vbs"; "stop_k7.bat" = "stop_k7.bat";
+    "PRIVACY.txt" = "PRIVACY.txt"; "uninstall.ps1" = "uninstall.ps1"; "make_update_manifest.js" = "make_update_manifest.js"
+  }
+  foreach ($k in $map.Keys) { if (Test-Path (Join-Path $src $k)) { Copy-Item -Force (Join-Path $src $k) (Join-Path $dest $map[$k]) } }
+  if (-not (Test-Path (Join-Path $dest "config.json"))) { Copy-Item (Join-Path $src "config.json") (Join-Path $dest "config.json") }
+  elseif (Test-Path (Join-Path $src "config.json")) {
+    # keep the user's file, but make sure it has the app's Client ID
+    $new = Get-Content -Raw (Join-Path $src "config.json") | ConvertFrom-Json
+    $cur = Get-Content -Raw (Join-Path $dest "config.json") | ConvertFrom-Json
+    if (-not $cur.clientId) { Copy-Item -Force (Join-Path $src "config.json") (Join-Path $dest "config.json") }
+  }
+
+  # 3) Node.js: use the one on this PC, or download the official portable copy (checked against nodejs.org's checksums)
+  $nodeOk = (Test-Path (Join-Path $dest "runtime\node.exe")) -or (Test-Path "$env:ProgramFiles\nodejs\node.exe") -or [bool](Get-Command node -ErrorAction SilentlyContinue)
+  if (-not $nodeOk) {
+    Write-Host (T "ينزّل Node.js (مرة وحدة، حوالي ٣٠ ميجا)…" "Downloading Node.js (one time, about 30 MB)…")
+    $zipName = "node-$NODE_VERSION-win-x64.zip"
+    $tmp = Join-Path $env:TEMP ("k7node_" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    $zip = Join-Path $tmp $zipName
+    Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/$NODE_VERSION/$zipName" -OutFile $zip
+    $sums = (Invoke-WebRequest -UseBasicParsing -Uri "https://nodejs.org/dist/$NODE_VERSION/SHASUMS256.txt").Content
+    $want = ($sums -split "`n" | Where-Object { $_ -match [regex]::Escape($zipName) } | Select-Object -First 1).Trim().Split(" ")[0]
+    $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+    if (-not $want -or $want.ToLower() -ne $got) { throw (T "فشل التحقق من ملف Node.js" "Node.js download failed its checksum") }
+    Expand-Archive -Force -Path $zip -DestinationPath $tmp
+    New-Item -ItemType Directory -Force -Path (Join-Path $dest "runtime") | Out-Null
+    Copy-Item -Force (Join-Path $tmp "node-$NODE_VERSION-win-x64\node.exe") (Join-Path $dest "runtime\node.exe")
+    Remove-Item -Recurse -Force $tmp
+  }
+
+  # 4) shortcuts
+  $ws = New-Object -ComObject WScript.Shell
+  foreach ($lnk in @((Join-Path ([Environment]::GetFolderPath("Desktop")) "K7 NOTIFIER.lnk"), (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\K7 NOTIFIER.lnk"))) {
+    $s = $ws.CreateShortcut($lnk)
+    $s.TargetPath = "$env:WINDIR\System32\wscript.exe"
+    $s.Arguments = "`"$dest\K7 NOTIFIER.vbs`""
+    $s.WorkingDirectory = $dest
+    $s.Description = "K7 NOTIFIER"
+    $s.IconLocation = "$env:WINDIR\System32\shell32.dll,13"
+    $s.Save()
+  }
+
+  # 5) "Apps & features" entry
+  $ver = ""
+  if ((Get-Content -Raw (Join-Path $dest "k7_notifier.js")) -match 'const VERSION = "([\d.]+)"') { $ver = $Matches[1] }
+  $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\K7NOTIFIER"
+  New-Item -Force -Path $key | Out-Null
+  Set-ItemProperty $key DisplayName "K7 NOTIFIER"
+  Set-ItemProperty $key DisplayVersion $ver
+  Set-ItemProperty $key InstallLocation $dest
+  Set-ItemProperty $key UninstallString "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dest\uninstall.ps1`""
+  Set-ItemProperty $key NoModify 1 -Type DWord
+  Set-ItemProperty $key NoRepair 1 -Type DWord
+
+  Write-Host ""
+  Write-Host (T "تم التثبيت. جاري تشغيل البرنامج…" "Installed. Starting the program…")
+  Start-Process "$env:WINDIR\System32\wscript.exe" -ArgumentList "`"$dest\K7 NOTIFIER.vbs`"" -WorkingDirectory $dest
+  Start-Sleep -Seconds 2
+}
+catch {
+  Write-Host ""
+  Write-Host ((T "فشل التثبيت: " "Install failed: ") + $_.Exception.Message) -ForegroundColor Red
+  Read-Host (T "اضغط Enter للإغلاق" "Press Enter to close")
+  exit 1
+}
