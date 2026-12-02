@@ -36,7 +36,7 @@ const IRC_HOST = process.env.K7_IRC_HOST || "irc.chat.twitch.tv";
 const IRC_PORT = Number(process.env.K7_IRC_PORT) || 6697;
 const IRC_TLS = process.env.K7_IRC_TLS !== "0";
 const SCOPES = "chat:read chat:edit user:read:emotes"; // read chat; send a message only when you type one and press Send; list the emotes you can use (subscriptions etc.)
-const VERSION = "2.0.5";
+const VERSION = "2.0.6";
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 
 const HISTORY_FILE = path.join(DATA_DIR, "history.log");
@@ -77,7 +77,7 @@ function loadSession() {
 let channels = [];                                   // {login, name, avatar}
 let settings = defaultSettings();
 let storeFile = "";
-// Which broadcasts we already announced / opened (login -> the stream's start time), so restarting the program does not repeat them.
+// announced: broadcasts already notified (saved, so a restart does not repeat the sound/phone alert). opened: broadcasts opened in a browser during this run only.
 let announced = {}, opened = {};
 let daily = {};                                     // "YYYY-MM-DD" -> login -> {sessions:[{s,e,game,peak}]}
 function defaultSettings() {
@@ -86,7 +86,7 @@ function defaultSettings() {
 function saveStore() {
   if (!storeFile) return;
   fs.mkdirSync(path.dirname(storeFile), { recursive: true });
-  fs.writeFileSync(storeFile, JSON.stringify({ channels, settings, daily, announced, opened }, null, 2));
+  fs.writeFileSync(storeFile, JSON.stringify({ channels, settings, daily, announced }, null, 2));
 }
 function parseStore(file) {
   const d = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -109,7 +109,7 @@ function loadStore(userId) {
   channels = []; settings = defaultSettings(); daily = {}; announced = {}; opened = {};
   try {
     const { list, saved, daily: dd, announced: an, opened: op } = parseStore(storeFile);
-    channels = list; Object.assign(settings, saved); daily = dd; announced = an; opened = op;
+    channels = list; Object.assign(settings, saved); daily = dd; announced = an; opened = {};   // "opened" is per run on purpose: every start opens the streams that are live now
   } catch (e) {
     // First sign-in on a machine that used the older single-user version: keep their channels.
     try {
