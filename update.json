@@ -1,14 +1,14 @@
 {
-  "version": "2.0.6",
-  "notes": "2.0.6: open live streams on every start / فتح البثوث المباشرة عند كل تشغيل",
+  "version": "2.1.0",
+  "notes": "2.1.0: new menu, saved chat history, close stream after N minutes, reply alerts / قائمة جديدة، حفظ الشات، قفل البث بعد مدة، تنبيه الردود",
   "files": {
     "k7_notifier.js": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/k7_notifier.js",
-      "sha256": "1b1bcbae77a20eecddaae0a8aba10fafef6622b6a9c8363f5454f784409eafd4"
+      "sha256": "6c3cb0c44c42d27ab147238fc16a16e7c97b59b777244b619d967e021de55bdf"
     },
     "dashboard.html": {
       "url": "https://raw.githubusercontent.com/FerasMk/k7-notifier/main/dashboard.html",
-      "sha256": "ea423d226bbec7a203b7cdab653583330f5d5888c08cd6967230a537bc25c60b"
+      "sha256": "621bea8863643a0c14d0e81a3246691e0501afb10d0b211bdbdff48e04207305"
     }
   }
 }
