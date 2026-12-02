@@ -12,7 +12,7 @@ English
   joins the channels you added, like Chatterino, so your name shows in their chat lists. It does not send messages
   and does not store chat. It does not count as watching and earns no points.
 - Optional chat viewer in the dashboard: when you open a channel's chat, the program joins it, shows the messages
-  to you in the dashboard, lets you type and send messages yourself, keeps them in memory only while the viewer is open, and never saves them.
+  to you in the dashboard, lets you type and send messages yourself, keeps them in memory while the viewer is open and also saves the latest ones on this computer only (see "New features" below).
   While it is open your name shows in that channel's chat list.
 - Mention alerts: the program checks chat messages it already receives for your name and your own keywords. Only
   messages that match are kept (last 30, in memory only, never saved to disk).
@@ -35,8 +35,7 @@ English
   ما يرسل أي رسالة إلا لما أنت تكتبها في خانة الشات وتضغط إرسال، ولا يكتب شي من نفسه، ولا يتابع ولا يغيّر شي ثاني في حسابك.
 - خيار "الظهور في شات القنوات" (مطفي افتراضياً): يدخل البرنامج شات تويتش باسمك وينضم لقنواتك المضافة مثل شاترينو،
   فيظهر اسمك في قائمة الشات. ما يرسل رسائل ولا يخزّن الشات، وما يحسب مشاهدة ولا يجمّع نقاط.
-- عارض الشات في اللوحة (اختياري): لما تفتح شات قناة، يدخلها البرنامج ويعرض لك الرسائل ويخليك تكتب وترسل بنفسك، ويحتفظ بها في ذاكرة
-  البرنامج طول ما العارض مفتوح، وما يحفظها أبداً. وطول ما هو مفتوح يظهر اسمك في قائمة شات تلك القناة.
+- عارض الشات في اللوحة (اختياري): لما تفتح شات قناة، يدخلها البرنامج ويعرض لك الرسائل ويخليك تكتب وترسل بنفسك، ويحفظ آخر الرسائل على جهازك فقط (شوف «الميزات الجديدة» تحت). وطول ما هو مفتوح يظهر اسمك في قائمة شات تلك القناة.
 - تنبيه المنشن: البرنامج يفحص رسائل الشات اللي توصله أصلاً عن اسمك وكلماتك. الرسائل المطابقة بس تنحفظ (آخر ٣٠ في الذاكرة فقط، وما تنكتب على القرص).
 - ملخص اليوم: أي قنواتك بثّت اليوم وكم مدة واللعبة وأعلى عدد مشاهدين، حسب الوقت اللي كان البرنامج شغال فيه. يتخزن في مجلد "data" (آخر ٧ أيام) وما يُرسل لأي مكان.
 - التحديث (اختياري): فقط لو في config.json رابط "updateUrl"، يقرأ البرنامج الرابط يشوف إذا فيه نسخة أحدث. ما ينزّل شي إلا لما تضغط «حدّث الآن»، وما يثبّت إلا ملفات بصمتها مطابقة.
@@ -46,3 +45,17 @@ English
 - البرنامج يتصل بتويتش عشان يعرف أي من قنواتك مباشرة.
 - لو فعّلت إشعارات الجوال، يُرسل اسم القناة وعنوان البث إلى ntfy.sh عبر رمزك السري. اتركها مطفية لو ما تبي.
 - تقدر تسحب صلاحية البرنامج في أي وقت من تويتش: الإعدادات > الاتصالات.
+
+
+New features / الميزات الجديدة
+-----------------------------------------
+- Saved chat history: when you open a channel's chat, its messages are also saved on THIS computer only, in your data folder
+  (data/users/<id>/chat), up to 500 messages and 3 days per channel. Menu > "Clear saved chat history" deletes them.
+  حفظ الشات: رسائل الشات المفتوح تنحفظ على جهازك فقط (آخر 500 رسالة ولمدة 3 أيام لكل قناة)، وتقدر تمسحها من القائمة.
+- Optional "Load earlier messages from an outside service" (OFF by default): when on, opening a chat sends ONLY the channel name
+  to the public service recent-messages.robotty.de to get that channel's latest messages. Nothing about you is sent.
+  خيار اختياري (مطفي افتراضيًا): لو فعّلته يُرسل اسم القناة فقط لخدمة عامة عشان يجيب آخر رسائلها.
+- "Close stream after N minutes": streams opened with a timer open in a separate browser window of the program (own profile
+  in data/stream-profile). The program talks to that window on your own computer only (local port 9334) to close it.
+  قفل البث بعد مدة: يفتح البث في نافذة متصفح خاصة بالبرنامج ويقفلها بعد المدة، والتواصل معها على جهازك فقط.
+- Reply alerts: messages that reply to your own messages are highlighted like mentions. No extra data is stored.
